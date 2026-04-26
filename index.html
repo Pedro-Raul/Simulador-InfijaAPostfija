@@ -1,0 +1,676 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simulador Shunting-Yard</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: system-ui, sans-serif;
+      background: #f5f4f0;
+      color: #1a1a18;
+      min-height: 100vh;
+      padding: 2rem 1rem;
+    }
+
+    h1 {
+      font-size: 1.4rem;
+      font-weight: 600;
+      margin-bottom: 0.25rem;
+    }
+    .subtitle {
+      font-size: 0.875rem;
+      color: #5f5e5a;
+      margin-bottom: 1.75rem;
+    }
+
+    .container {
+      max-width: 780px;
+      margin: 0 auto;
+    }
+
+    /* ── Input row ── */
+    .input-row {
+      margin-bottom: 1.25rem;
+    }
+    .section-label {
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.7px;
+      text-transform: uppercase;
+      color: #888780;
+      margin-bottom: 6px;
+    }
+    .input-group {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    input[type="text"] {
+      flex: 1;
+      padding: 8px 12px;
+      border: 0.5px solid #b4b2a9;
+      border-radius: 8px;
+      font-family: 'Courier New', monospace;
+      font-size: 14px;
+      background: #fff;
+      color: #1a1a18;
+      outline: none;
+      transition: border-color 0.15s;
+    }
+    input[type="text"]:focus { border-color: #378add; }
+
+    button {
+      padding: 8px 14px;
+      border: 0.5px solid #b4b2a9;
+      border-radius: 8px;
+      background: #fff;
+      color: #1a1a18;
+      font-size: 13px;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.1s;
+      white-space: nowrap;
+    }
+    button:hover:not(:disabled) { background: #f1efe8; }
+    button:active:not(:disabled) { transform: scale(0.97); }
+    button:disabled { opacity: 0.4; cursor: default; }
+    button#next-btn { font-weight: 600; border-color: #378add; color: #185fa5; }
+    button#next-btn:hover:not(:disabled) { background: #e6f1fb; }
+    button#auto-btn { border-color: #639922; color: #3b6d11; }
+    button#auto-btn:hover:not(:disabled) { background: #eaf3de; }
+
+    /* ── Token stream ── */
+    .token-panel {
+      background: #fff;
+      border: 0.5px solid #d3d1c7;
+      border-radius: 10px;
+      padding: 10px 12px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      min-height: 48px;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .placeholder-text {
+      font-size: 13px;
+      color: #888780;
+    }
+
+    /* ── Legend ── */
+    .legend {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 1.25rem;
+    }
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      color: #5f5e5a;
+    }
+
+    /* ── Chips ── */
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 5px 11px;
+      border-radius: 8px;
+      font-family: 'Courier New', monospace;
+      font-size: 13px;
+      font-weight: 600;
+      border: 0.5px solid transparent;
+      transition: transform 0.15s, opacity 0.15s;
+    }
+    .op-nd { background: #e6f1fb; color: #0c447c; border-color: #b5d4f4; }
+    .op-tr { background: #faeeda; color: #633806; border-color: #fac775; }
+    .op-pr { background: #f1efe8; color: #444441; border-color: #d3d1c7; }
+    .tok-current {
+      outline: 2px solid #ef9f27;
+      outline-offset: 1px;
+      transform: scale(1.12);
+      z-index: 1;
+      animation: pulse 1s ease-in-out;
+    }
+    .tok-done { opacity: 0.3; }
+
+    /* ── Main 3-column grid ── */
+    .main-grid {
+      display: grid;
+      grid-template-columns: 175px minmax(0, 1fr) 178px;
+      gap: 10px;
+      align-items: start;
+      margin-bottom: 12px;
+    }
+    .panel {
+      background: #fff;
+      border: 0.5px solid #d3d1c7;
+      border-radius: 10px;
+      padding: 10px;
+      min-height: 300px;
+    }
+
+    /* ── Stack ── */
+    .stack-wrapper {
+      display: flex;
+      flex-direction: column;
+      height: 100%;
+    }
+    .stack-inner {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+    }
+    #tope-label {
+      display: none;
+      text-align: center;
+      font-size: 10px;
+      color: #888780;
+      padding: 3px 0 4px;
+      border-bottom: 0.5px dashed #d3d1c7;
+      margin-bottom: 4px;
+    }
+    #stack-items {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .stack-chip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 7px 10px;
+      border-radius: 8px;
+      font-family: 'Courier New', monospace;
+      font-size: 15px;
+      font-weight: 600;
+      border: 0.5px solid transparent;
+    }
+    .stack-arrow { font-size: 10px; opacity: 0.5; }
+    .stack-bottom-label {
+      border-top: 0.5px solid #d3d1c7;
+      padding-top: 8px;
+      margin-top: 8px;
+      text-align: center;
+      font-size: 10px;
+      color: #888780;
+    }
+
+    /* ── Explanation box ── */
+    #expl-box {
+      font-size: 14px;
+      line-height: 1.8;
+      color: #1a1a18;
+      min-height: 300px;
+    }
+    #expl-box strong { font-weight: 700; }
+
+    /* ── Output ── */
+    #output-items {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .out-chip {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-family: 'Courier New', monospace;
+      font-size: 14px;
+      font-weight: 600;
+      border: 0.5px solid transparent;
+    }
+
+    /* ── Progress bar ── */
+    .bottom-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-top: 4px;
+    }
+    .progress-area {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    #progress-txt { font-size: 12px; color: #888780; }
+    #progress-bar-wrap {
+      display: none;
+      width: 140px;
+      height: 4px;
+      border-radius: 2px;
+      background: #d3d1c7;
+      overflow: hidden;
+    }
+    #progress-bar {
+      height: 100%;
+      width: 0%;
+      background: #3b6d11;
+      border-radius: 2px;
+      transition: width 0.3s ease;
+    }
+    .btn-group { display: flex; gap: 8px; }
+
+    /* ── Animations ── */
+    @keyframes slideDown {
+      from { opacity: 0; transform: translateY(-10px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes fadeSlideIn {
+      from { opacity: 0; transform: translateX(8px); }
+      to   { opacity: 1; transform: translateX(0); }
+    }
+    @keyframes pulse {
+      0%, 100% { outline-color: #ef9f27; }
+      50%       { outline-color: #ba7517; }
+    }
+    .anim-slide  { animation: slideDown 0.22s ease; }
+    .anim-fadein { animation: fadeSlideIn 0.22s ease; }
+
+    /* ── Responsive ── */
+    @media (max-width: 620px) {
+      .main-grid { grid-template-columns: 1fr; }
+      .panel { min-height: auto; }
+    }
+  </style>
+</head>
+<body>
+<div class="container">
+
+  <h1>Simulador</h1>
+  <p class="subtitle">Conversión de notación infija a postfija — paso a paso</p>
+
+  <!-- Input -->
+  <div class="input-row">
+    <div class="section-label">Expresión infija</div>
+    <div class="input-group">
+      <input type="text" id="expr-input" value="((8 * 2) - (4 + 6)) / 2" />
+      <button onclick="startAlgorithm()">Iniciar</button>
+      <button onclick="resetAll()">Reiniciar</button>
+    </div>
+  </div>
+
+  <!-- Token stream -->
+  <div class="section-label">Tokens de la expresión</div>
+  <div id="token-stream" class="token-panel">
+    <span class="placeholder-text">Ingresa una expresión e inicia.</span>
+  </div>
+
+  <!-- Legend -->
+  <div class="legend">
+    <div class="legend-item">
+      <span class="chip op-nd" style="font-size:11px;padding:2px 8px;">123</span> Operando
+    </div>
+    <div class="legend-item">
+      <span class="chip op-tr" style="font-size:11px;padding:2px 8px;">+ − * /</span> Operador
+    </div>
+    <div class="legend-item">
+      <span class="chip op-pr" style="font-size:11px;padding:2px 8px;">( )</span> Paréntesis
+    </div>
+    <div class="legend-item" style="margin-left:4px;">
+      <span class="chip op-tr tok-current" style="font-size:11px;padding:2px 8px;outline-width:2px;">→</span> Token actual
+    </div>
+  </div>
+
+  <!-- Main 3-column grid -->
+  <div class="main-grid">
+
+    <!-- Stack -->
+    <div>
+      <div class="section-label">Pila (Stack)</div>
+      <div class="panel">
+        <div class="stack-wrapper">
+          <div class="stack-inner">
+            <div id="tope-label">▲ tope</div>
+            <div id="stack-items"></div>
+          </div>
+          <div class="stack-bottom-label">▼ fondo</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Explanation -->
+    <div>
+      <div class="section-label">¿Qué ocurre en este paso?</div>
+      <div class="panel" id="expl-box">
+        <span style="color:#888780;">
+          Inicia el algoritmo y usa <strong>Siguiente paso</strong> para avanzar
+          token a token. Observa cómo la pila maneja precedencia y paréntesis.
+        </span>
+      </div>
+    </div>
+
+    <!-- Output -->
+    <div>
+      <div class="section-label">Salida postfija</div>
+      <div class="panel">
+        <div id="output-items"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Bottom controls -->
+  <div class="bottom-row">
+    <div class="progress-area">
+      <span id="progress-txt"></span>
+      <div id="progress-bar-wrap">
+        <div id="progress-bar"></div>
+      </div>
+    </div>
+    <div class="btn-group">
+      <button id="next-btn" onclick="nextStep()" disabled>Siguiente paso →</button>
+      <button id="auto-btn" onclick="toggleAuto()" disabled>▶ Automático</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ─────────────────────────────────────────────────────────────────────────────
+// Estado global
+// ─────────────────────────────────────────────────────────────────────────────
+const PREC = { '+': 1, '-': 1, '*': 2, '/': 2 };
+let tokens    = [];
+let steps     = [];
+let cur       = -1;
+let autoTimer = null;
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Tokenizador
+// ─────────────────────────────────────────────────────────────────────────────
+function tokenize(expr) {
+  const res = [];
+  let i = 0;
+  while (i < expr.length) {
+    if (expr[i] === ' ') { i++; continue; }
+    if (/\d/.test(expr[i])) {
+      let n = '';
+      while (i < expr.length && /\d/.test(expr[i])) n += expr[i++];
+      res.push({ v: n, t: 'num' });
+    } else if ('+-*/'.includes(expr[i])) {
+      res.push({ v: expr[i++], t: 'op' });
+    } else if (expr[i] === '(') {
+      res.push({ v: '(', t: 'lp' }); i++;
+    } else if (expr[i] === ')') {
+      res.push({ v: ')', t: 'rp' }); i++;
+    } else { i++; }
+  }
+  return res;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Generador de pasos (Shunting-Yard completo)
+// ─────────────────────────────────────────────────────────────────────────────
+function generateSteps(toks) {
+  const ss = [], stk = [], out = [];
+  const snap = () => ({ stack: [...stk], output: [...out] });
+
+  for (let ti = 0; ti < toks.length; ti++) {
+    const tok = toks[ti];
+
+    if (tok.t === 'num') {
+      // Operando → salida directa
+      out.push(tok.v);
+      ss.push({
+        ti, action: 'out_num', ...snap(),
+        expl: `<strong>${tok.v}</strong> es un operando → se envía directamente a la salida.`
+      });
+
+    } else if (tok.t === 'op') {
+      // Mientras el tope de la pila tenga igual o mayor precedencia, desapilar
+      while (stk.length && stk[stk.length - 1] !== '(' &&
+             PREC[stk[stk.length - 1]] >= PREC[tok.v]) {
+        const p = stk.pop(); out.push(p);
+        ss.push({
+          ti, action: 'pop_out', ...snap(),
+          expl: `<strong>${p}</strong> en la pila tiene precedencia ≥ <strong>${tok.v}</strong>
+                 → se desapila a la salida antes de apilar el nuevo operador.`
+        });
+      }
+      stk.push(tok.v);
+      ss.push({
+        ti, action: 'push_op', ...snap(),
+        expl: `Operador <strong>${tok.v}</strong> (precedencia ${PREC[tok.v]}) → se apila.`
+      });
+
+    } else if (tok.t === 'lp') {
+      stk.push('(');
+      ss.push({
+        ti, action: 'push_lp', ...snap(),
+        expl: `Paréntesis <strong>(</strong> → se apila directamente. Marca el inicio de un subgrupo.`
+      });
+
+    } else if (tok.t === 'rp') {
+      // Desapilar hasta encontrar '('
+      while (stk.length && stk[stk.length - 1] !== '(') {
+        const p = stk.pop(); out.push(p);
+        ss.push({
+          ti, action: 'pop_out', ...snap(),
+          expl: `Desapilando <strong>${p}</strong> a la salida (buscando el paréntesis izquierdo).`
+        });
+      }
+      if (stk.length && stk[stk.length - 1] === '(') {
+        stk.pop();
+        ss.push({
+          ti, action: 'disc_lp', ...snap(),
+          expl: `Se descarta el <strong>(</strong> de la pila. ¡Par de paréntesis cerrado correctamente!`
+        });
+      }
+    }
+  }
+
+  // Vaciar pila restante
+  while (stk.length) {
+    const p = stk.pop(); out.push(p);
+    ss.push({
+      ti: -1, action: 'flush', ...snap(),
+      expl: `Expresión terminada: se desapila <strong>${p}</strong> a la salida.`
+    });
+  }
+
+  // Paso final: completado
+  ss.push({
+    ti: -1, action: 'done', stack: [], output: [...out],
+    expl: `✓ <strong>¡Algoritmo completado!</strong><br>
+           Expresión postfija:<br>
+           <span style="font-family:'Courier New',monospace;font-size:16px;
+                        font-weight:700;letter-spacing:2px;">${out.join('  ')}</span>`
+  });
+
+  return ss;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Clases CSS de colores según tipo de valor
+// ─────────────────────────────────────────────────────────────────────────────
+function chipClass(val) {
+  if ('+-*/'.includes(val)) return 'op-tr';
+  if (val === '(')          return 'op-pr';
+  return 'op-nd';
+}
+function tokChipClass(tok) {
+  if (tok.t === 'num') return 'op-nd';
+  if (tok.t === 'op')  return 'op-tr';
+  return 'op-pr';
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Renderizado de tokens
+// ─────────────────────────────────────────────────────────────────────────────
+function renderTokens(hiIdx) {
+  const c = document.getElementById('token-stream');
+  c.innerHTML = '';
+  tokens.forEach((tok, i) => {
+    const el = document.createElement('span');
+    el.className = 'chip ' + tokChipClass(tok);
+    if (i === hiIdx)      el.className += ' tok-current';
+    else if (i < hiIdx || (hiIdx === -1 && cur === steps.length - 1))
+                          el.className += ' tok-done';
+    el.textContent = tok.v;
+    c.appendChild(el);
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Renderizado de la pila
+// ─────────────────────────────────────────────────────────────────────────────
+function renderStack(arr, pushed) {
+  const c   = document.getElementById('stack-items');
+  const lbl = document.getElementById('tope-label');
+  c.innerHTML = '';
+  lbl.style.display = arr.length ? 'block' : 'none';
+
+  // Visualizar de arriba hacia abajo (tope primero)
+  [...arr].reverse().forEach((val, i) => {
+    const el = document.createElement('div');
+    el.className = 'stack-chip chip ' + chipClass(val);
+    if (i === 0 && pushed) el.classList.add('anim-slide');
+
+    const span = document.createElement('span');
+    span.textContent = val;
+    el.appendChild(span);
+
+    if (i === 0) {
+      const arrow = document.createElement('span');
+      arrow.className = 'stack-arrow';
+      arrow.textContent = '←';
+      el.appendChild(arrow);
+    }
+    c.appendChild(el);
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Renderizado de la salida (solo agrega items nuevos)
+// ─────────────────────────────────────────────────────────────────────────────
+function renderOutput(arr) {
+  const c = document.getElementById('output-items');
+  if (c.children.length > arr.length) c.innerHTML = '';
+
+  arr.slice(c.children.length).forEach(val => {
+    const el = document.createElement('div');
+    el.className = 'out-chip chip anim-fadein ' + chipClass(val);
+    el.textContent = val;
+    c.appendChild(el);
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Explicación y progreso
+// ─────────────────────────────────────────────────────────────────────────────
+function setExpl(html) {
+  document.getElementById('expl-box').innerHTML = html;
+}
+
+function updateProgress() {
+  const txt  = document.getElementById('progress-txt');
+  const bar  = document.getElementById('progress-bar');
+  const wrap = document.getElementById('progress-bar-wrap');
+
+  if (cur < 0 || !steps.length) {
+    txt.textContent = '';
+    wrap.style.display = 'none';
+    return;
+  }
+  txt.textContent    = `Paso ${cur + 1} de ${steps.length}`;
+  wrap.style.display = 'block';
+  bar.style.width    = ((cur + 1) / steps.length * 100) + '%';
+}
+
+function setButtonStates() {
+  const nb = document.getElementById('next-btn');
+  const ab = document.getElementById('auto-btn');
+  const done = cur >= steps.length - 1;
+  nb.disabled = done;
+  ab.disabled = done;
+  if (done) stopAuto();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Aplicar un paso
+// ─────────────────────────────────────────────────────────────────────────────
+function applyStep(s) {
+  const pushed = s.action === 'push_op' || s.action === 'push_lp';
+  renderTokens(s.ti);
+  renderStack(s.stack, pushed);
+  renderOutput(s.output);
+  setExpl(s.expl);
+  updateProgress();
+  setButtonStates();
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Controles
+// ─────────────────────────────────────────────────────────────────────────────
+function startAlgorithm() {
+  stopAuto();
+  const expr = document.getElementById('expr-input').value.trim();
+  tokens = tokenize(expr);
+  if (!tokens.length) return;
+  steps = generateSteps(tokens);
+  cur   = -1;
+
+  document.getElementById('output-items').innerHTML = '';
+  document.getElementById('stack-items').innerHTML  = '';
+  document.getElementById('tope-label').style.display = 'none';
+  renderTokens(-1);
+  setExpl('<span style="color:#888780;">Presiona <strong>Siguiente paso</strong> para ejecutar el primer token.</span>');
+  document.getElementById('next-btn').disabled = false;
+  document.getElementById('auto-btn').disabled = false;
+  document.getElementById('progress-bar-wrap').style.display = 'none';
+  document.getElementById('progress-txt').textContent = '';
+}
+
+function nextStep() {
+  if (cur >= steps.length - 1) return;
+  cur++;
+  applyStep(steps[cur]);
+}
+
+function resetAll() {
+  stopAuto();
+  tokens = []; steps = []; cur = -1;
+  document.getElementById('output-items').innerHTML  = '';
+  document.getElementById('stack-items').innerHTML   = '';
+  document.getElementById('tope-label').style.display = 'none';
+  document.getElementById('token-stream').innerHTML  =
+    '<span class="placeholder-text">Ingresa una expresión e inicia.</span>';
+  setExpl('<span style="color:#888780;">Inicia el algoritmo y usa <strong>Siguiente paso</strong> para avanzar.</span>');
+  document.getElementById('next-btn').disabled = true;
+  document.getElementById('auto-btn').disabled = true;
+  document.getElementById('progress-txt').textContent = '';
+  document.getElementById('progress-bar-wrap').style.display = 'none';
+}
+
+function toggleAuto() {
+  if (autoTimer) {
+    stopAuto();
+  } else {
+    document.getElementById('auto-btn').textContent = '⏸ Pausar';
+    autoTimer = setInterval(() => {
+      nextStep();
+      if (cur >= steps.length - 1) stopAuto();
+    }, 950);
+  }
+}
+
+function stopAuto() {
+  if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
+  const b = document.getElementById('auto-btn');
+  if (b && !b.disabled) b.textContent = '▶ Automático';
+}
+
+// Iniciar con la expresión de ejemplo al cargar
+startAlgorithm();
+</script>
+</body>
+</html>
